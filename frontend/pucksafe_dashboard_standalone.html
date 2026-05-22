@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>PUCKSAFE Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root{
+  --bg:#f6f8fc;--surface:#ffffff;--border:#e3e8f0;
+  --text:#0f172a;--muted:#64748b;--subtle:#94a3b8;
+  --blue:#2563eb;--blue-soft:#dbeafe;
+  --red:#dc2626;--red-soft:#fee2e2;
+  --green:#16a34a;--green-soft:#dcfce7;
+  --amber:#d97706;--amber-soft:#fef3c7;
+  --orange:#ea580c;--orange-soft:#ffedd5;
+  --side:#0b1220;--side-2:#111a2c;
+  --side-text:#e2e8f0;--side-muted:#94a3b8;--side-border:#1e293b;
+  --shadow:0 4px 20px rgba(15,23,42,.06);
+  --shadow-lg:0 12px 32px rgba(15,23,42,.10);
+  --r:14px;--r-sm:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-size:14px;line-height:1.45;min-height:100vh;
+}
+
+/* ============ LAYOUT ============ */
+.app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+
+/* ============ SIDEBAR ============ */
+.side{
+  background:linear-gradient(180deg,var(--side) 0%,var(--side-2) 100%);
+  color:var(--side-text);padding:22px 20px;
+  border-right:1px solid var(--side-border);
+  position:sticky;top:0;height:100vh;overflow-y:auto;
+}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:22px}
+.logo{
+  width:36px;height:36px;border-radius:10px;
+  background:linear-gradient(135deg,#2563eb,#06b6d4);
+  display:flex;align-items:center;justify-content:center;
+  font-weight:900;color:#fff;font-size:14px;letter-spacing:.5px;
+  box-shadow:0 4px 14px rgba(37,99,235,.4);
+}
+.brand h1{margin:0;font-size:17px;font-weight:700;letter-spacing:-.01em}
+.brand .tag{font-size:11px;color:var(--side-muted);margin-top:1px}
+
+.sideSection{margin-bottom:18px}
+.sideTitle{
+  font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;
+  color:var(--side-muted);font-weight:700;margin-bottom:9px;
+}
+.sideRow{display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:13px}
+.sideRow .k{color:var(--side-muted)}
+.sideRow .v{color:var(--side-text);font-weight:600}
+.sideRow .v.mono{font-variant-numeric:tabular-nums}
+
+.dot{display:inline-block;width:8px;height:8px;border-radius:999px;margin-right:7px;vertical-align:middle}
+.dot.live{background:#22c55e;box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:pulse 1.8s infinite}
+.dot.stale{background:#f59e0b}
+.dot.dead{background:#ef4444}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.55)}70%{box-shadow:0 0 0 8px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
+
+.btn{
+  display:block;width:100%;text-align:left;
+  background:rgba(255,255,255,.06);color:var(--side-text);
+  border:1px solid rgba(255,255,255,.08);
+  padding:10px 12px;border-radius:var(--r-sm);
+  font-size:13px;font-weight:600;cursor:pointer;margin-bottom:8px;
+  transition:background .15s,transform .05s;font-family:inherit;
+}
+.btn:hover{background:rgba(255,255,255,.11)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{
+  background:linear-gradient(135deg,#2563eb,#1d4ed8);
+  border-color:rgba(255,255,255,.1);box-shadow:0 4px 12px rgba(37,99,235,.3);
+}
+.btn.primary:hover{background:linear-gradient(135deg,#1d4ed8,#1e40af)}
+.btn.danger{color:#fca5a5}
+.btn.danger:hover{background:rgba(220,38,38,.15);border-color:rgba(220,38,38,.3)}
+
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:9px 11px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  border-radius:var(--r-sm);font-size:13px;margin-bottom:8px}
+.toggle .lbl{font-weight:600}
+.switch{position:relative;width:36px;height:20px;background:#334155;border-radius:999px;cursor:pointer;flex-shrink:0;transition:background .15s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;background:#fff;border-radius:50%;transition:left .15s}
+.switch.on{background:#22c55e}
+.switch.on::after{left:18px}
+
+details.tech>summary{
+  cursor:pointer;padding:6px 0;list-style:none;
+  font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;
+  color:var(--side-muted);font-weight:700;
+}
+details.tech>summary::-webkit-details-marker{display:none}
+details.tech>summary::before{content:"▸ ";display:inline-block;transition:transform .15s}
+details.tech[open]>summary::before{transform:rotate(90deg)}
+.techBody{padding:6px 0 2px;font-size:12.5px}
+.techRow{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--side-border)}
+.techRow:last-child{border-bottom:none}
+.techRow .k{color:var(--side-muted)}
+.techRow .v{font-variant-numeric:tabular-nums;color:var(--side-text)}
+
+/* ============ MAIN ============ */
+.main{padding:22px 26px;min-width:0}
+
+/* hero */
+.hero{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r);padding:16px 20px;margin-bottom:16px;
+  display:flex;align-items:center;justify-content:space-between;gap:18px;
+  box-shadow:var(--shadow);position:relative;overflow:hidden;
+  transition:background .3s,border-color .3s;
+}
+.hero.normal{background:linear-gradient(90deg,#f0fdf4 0%,#ffffff 60%);border-color:#bbf7d0}
+.hero.alert{background:linear-gradient(90deg,#fef2f2 0%,#ffffff 60%);border-color:#fecaca}
+.hero.flash{animation:flash 1.2s ease-out}
+@keyframes flash{0%{background:#fecaca;box-shadow:0 0 0 4px rgba(220,38,38,.35)}100%{background:linear-gradient(90deg,#fef2f2 0%,#ffffff 60%);box-shadow:var(--shadow)}}
+.heroL{display:flex;align-items:center;gap:14px;min-width:0}
+.heroIcon{
+  width:44px;height:44px;border-radius:12px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;
+}
+.hero.normal .heroIcon{background:var(--green-soft);color:var(--green)}
+.hero.alert  .heroIcon{background:var(--red-soft);color:var(--red)}
+.heroText .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.heroText .title{font-size:20px;font-weight:800;margin-top:1px;letter-spacing:-.01em}
+.hero.normal .heroText .title{color:#166534}
+.hero.alert  .heroText .title{color:#991b1b}
+.heroText .sub{font-size:12.5px;color:var(--muted);margin-top:2px}
+.heroR{font-size:12px;color:var(--muted);text-align:right;flex-shrink:0}
+.heroR .when{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+
+/* top row: chart + KPIs */
+.topRow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:14px;margin-bottom:16px}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow);overflow:hidden}
+.panelHead{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.panelHead h2{margin:0;font-size:14px;font-weight:700;letter-spacing:-.005em}
+.panelHead .meta{font-size:11.5px;color:var(--muted)}
+.panelBody{padding:14px 16px}
+
+.chartWrap{position:relative;height:240px}
+canvas{width:100%!important;height:100%!important}
+
+/* KPIs */
+.kpis{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.kpi{
+  background:var(--surface);border:1px solid var(--border);border-radius:var(--r);
+  padding:14px 16px;box-shadow:var(--shadow);
+  display:flex;flex-direction:column;gap:4px;min-width:0;
+}
+.kpi .kpiLabel{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.kpi .kpiValue{font-size:24px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;line-height:1.05}
+.kpi .kpiSub{font-size:11.5px;color:var(--subtle)}
+.kpi.accent{border-left:3px solid var(--blue)}
+.chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em}
+.chip.Normal  {background:var(--green-soft);color:#166534}
+.chip.Mild    {background:var(--amber-soft);color:#854d0e}
+.chip.Moderate{background:var(--orange-soft);color:#9a3412}
+.chip.Severe  {background:var(--red-soft);color:#991b1b}
+.bar{height:5px;background:#e5e7eb;border-radius:999px;margin-top:2px;overflow:hidden}
+.bar>i{display:block;height:100%;background:linear-gradient(90deg,#22c55e,#facc15,#ef4444);border-radius:999px;transition:width .35s}
+
+/* MAP */
+.mapPanel{margin-bottom:16px}
+.mapWrap{position:relative;height:520px;background:#dbeafe}
+#map{width:100%;height:100%}
+.mapBadge{
+  position:absolute;top:12px;right:12px;z-index:500;
+  background:rgba(255,255,255,.95);border:1px solid var(--border);
+  border-radius:999px;padding:6px 12px;font-size:12px;font-weight:600;
+  box-shadow:var(--shadow);display:flex;align-items:center;gap:6px;
+  backdrop-filter:blur(4px);
+}
+.mapBadge .gpsDot{width:7px;height:7px;border-radius:999px;background:#94a3b8}
+.mapBadge.live .gpsDot{background:#22c55e;box-shadow:0 0 0 0 rgba(34,197,94,.5);animation:pulse 1.8s infinite}
+.mapBadge.unavailable .gpsDot{background:#ef4444}
+.mapLegend{
+  position:absolute;bottom:12px;left:12px;z-index:500;
+  background:rgba(255,255,255,.95);border:1px solid var(--border);
+  border-radius:var(--r-sm);padding:8px 11px;font-size:11.5px;
+  box-shadow:var(--shadow);backdrop-filter:blur(4px);
+}
+.mapLegend .li{display:flex;align-items:center;gap:6px;margin:3px 0}
+.mapLegend .li i{width:10px;height:10px;border-radius:999px;display:inline-block;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(15,23,42,.15)}
+
+/* events table */
+.evTable{width:100%;border-collapse:collapse;font-size:13.5px}
+.evTable th{
+  text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;
+  letter-spacing:.06em;font-weight:700;padding:9px 12px;
+  border-bottom:1px solid var(--border);background:#fafbfd;position:sticky;top:0;
+}
+.evTable td{padding:10px 12px;border-bottom:1px solid #f1f5f9}
+.evTable tr.event{cursor:pointer;transition:background .12s}
+.evTable tr.event:hover{background:#f8fafc}
+.evTable tr.selected{background:#eff6ff;box-shadow:inset 3px 0 0 var(--blue)}
+.evTable .eventid{font-weight:800;color:var(--text);font-variant-numeric:tabular-nums}
+.evTable .spikeCell{font-variant-numeric:tabular-nums;font-weight:600}
+.evTable .empty{text-align:center;color:var(--subtle);padding:32px 12px;font-style:italic}
+.evTable .locCell{font-variant-numeric:tabular-nums;font-size:12px;color:var(--muted)}
+.tableWrap{max-height:340px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--r-sm)}
+.tableActions{display:flex;gap:8px}
+.tableBtn{
+  background:#fff;border:1px solid var(--border);
+  padding:7px 12px;border-radius:8px;font-size:12px;font-weight:600;
+  cursor:pointer;color:var(--text);transition:background .12s;font-family:inherit;
+}
+.tableBtn:hover{background:#f1f5f9}
+.tableBtn.danger{color:var(--red)}
+.tableBtn.danger:hover{background:var(--red-soft);border-color:#fecaca}
+
+/* toast */
+.toast{
+  position:fixed;top:18px;right:18px;z-index:900;
+  background:#fff;border:1px solid var(--border);border-left:4px solid var(--red);
+  border-radius:var(--r-sm);padding:12px 16px;
+  box-shadow:var(--shadow-lg);min-width:240px;font-size:13px;
+  transform:translateX(120%);transition:transform .35s cubic-bezier(.2,.7,.3,1);
+}
+.toast.show{transform:translateX(0)}
+.toast .ttl{font-weight:800;margin-bottom:2px}
+.toast .sub{color:var(--muted);font-size:12px}
+
+/* overlays */
+.overlay{
+  position:fixed;inset:0;background:rgba(11,18,32,.78);
+  display:none;align-items:center;justify-content:center;z-index:1000;
+  backdrop-filter:blur(3px);
+}
+.overlay.show{display:flex}
+.overlayCard{background:#fff;border-radius:18px;padding:30px 34px;max-width:460px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35)}
+.overlayCard h2{margin:0 0 8px;font-size:20px;letter-spacing:-.01em}
+.overlayCard p{margin:0;color:var(--muted);font-size:14px}
+.progressOuter{margin:22px 0 6px;height:10px;background:#e2e8f0;border-radius:999px;overflow:hidden}
+.progressInner{height:100%;background:linear-gradient(90deg,#2563eb,#06b6d4);width:0%;transition:width .25s}
+.progressLabel{font-size:12px;color:var(--muted)}
+.failBtn{margin-top:18px;background:var(--red);color:#fff;border:none;padding:11px 22px;border-radius:10px;font-weight:800;cursor:pointer;font-family:inherit}
+.failBtn:hover{background:#b91c1c}
+
+/* custom leaflet markers */
+.psMarker{
+  border-radius:50%;border:2.5px solid #fff;
+  box-shadow:0 2px 6px rgba(0,0,0,.35);
+}
+.psMarker.pulse{animation:markerPulse 1.4s ease-out 2}
+@keyframes markerPulse{
+  0%{box-shadow:0 0 0 0 rgba(220,38,38,.6),0 2px 6px rgba(0,0,0,.35)}
+  100%{box-shadow:0 0 0 18px rgba(220,38,38,0),0 2px 6px rgba(0,0,0,.35)}
+}
+.psPopup{font-family:inherit;font-size:13px}
+.psPopup b{display:block;font-size:14px;margin-bottom:3px}
+.psPopup .meta{color:var(--muted);font-size:12px;margin:2px 0}
+
+/* responsive */
+@media (max-width:1100px){
+  .topRow{grid-template-columns:1fr}
+  .kpis{grid-template-columns:repeat(4,1fr)}
+}
+@media (max-width:980px){
+  .app{grid-template-columns:1fr}
+  .side{position:relative;height:auto;border-right:none;border-bottom:1px solid var(--side-border)}
+  .mapWrap{height:380px}
+}
+@media (max-width:600px){
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .main{padding:16px}
+  .mapWrap{height:320px}
+}
+</style>
+</head>
+<body>
+
+<!-- overlays -->
+<div id="overlayCalib" class="overlay">
+  <div class="overlayCard">
+    <h2>Calibrating PUCKSAFE</h2>
+    <p>Please keep the device completely still for a few seconds. We are learning the mount angle so vertical impacts are detected accurately regardless of how the puck is placed.</p>
+    <div class="progressOuter"><div id="progressInner" class="progressInner"></div></div>
+    <div id="progressLabel" class="progressLabel">0%</div>
+  </div>
+</div>
+<div id="overlayFail" class="overlay">
+  <div class="overlayCard">
+    <h2>Calibration Failed</h2>
+    <p>Too much movement detected during calibration. Make sure the vehicle is stationary, then press the button below to try again.</p>
+    <button class="failBtn" onclick="recalibrate()">Recalibrate</button>
+  </div>
+</div>
+
+<!-- toast -->
+<div id="toast" class="toast"><div class="ttl" id="toastTitle">Pothole detected</div><div class="sub" id="toastSub">Spike 2.41 · Moderate</div></div>
+
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">PS</div>
+      <div>
+        <h1>PUCKSAFE</h1>
+        <div class="tag">Road Surface Monitor</div>
+      </div>
+    </div>
+
+    <div class="sideSection">
+      <div class="sideTitle">Device</div>
+      <div class="sideRow"><span class="k">ID</span><span class="v mono" id="sideDeviceId">--</span></div>
+      <div class="sideRow"><span class="k">Battery</span><span class="v"><span id="sideBattery">--</span>%</span></div>
+      <div class="sideRow"><span class="k">Uptime</span><span class="v mono" id="sideUptime">--</span></div>
+    </div>
+
+    <div class="sideSection">
+      <div class="sideTitle">Calibration</div>
+      <div class="sideRow"><span class="k">Status</span><span class="v" id="sideCalibStatus">--</span></div>
+      <div class="sideRow"><span class="k">Mount tilt</span><span class="v mono" id="sideTilt">--</span></div>
+    </div>
+
+    <div class="sideSection">
+      <div class="sideTitle">Connection</div>
+      <div class="sideRow"><span class="k">State</span><span class="v"><span class="dot live" id="sideDot"></span><span id="sideConnState">Live</span></span></div>
+      <div class="sideRow"><span class="k">Last update</span><span class="v mono" id="sideLastUpdate">--</span></div>
+      <div class="sideRow"><span class="k">Packets</span><span class="v mono" id="sidePackets">0</span></div>
+    </div>
+
+    <div class="sideSection">
+      <div class="sideTitle">GPS</div>
+      <div class="sideRow"><span class="k">Status</span><span class="v" id="sideGpsState">Requesting…</span></div>
+      <div class="sideRow"><span class="k">Accuracy</span><span class="v mono" id="sideGpsAcc">--</span></div>
+      <div class="sideRow"><span class="k">Position</span><span class="v mono" id="sideGpsPos" style="font-size:11.5px">--</span></div>
+    </div>
+
+    <div class="sideSection">
+      <div class="sideTitle">Demo</div>
+      <div class="toggle">
+        <span class="lbl">Scatter pins (demo)</span>
+        <span class="switch" id="scatterSwitch" onclick="toggleScatter()"></span>
+      </div>
+    </div>
+
+    <div class="sideSection">
+      <div class="sideTitle">Actions</div>
+      <button class="btn primary" onclick="recalibrate()">Recalibrate Device</button>
+      <button class="btn" onclick="exportCsv()">Export Events (CSV)</button>
+      <button class="btn" onclick="recenterMap()">Center Map on Me</button>
+      <button class="btn danger" onclick="clearHistory()">Clear Local History</button>
+    </div>
+
+    <div class="sideSection">
+      <details class="tech">
+        <summary>Technical values</summary>
+        <div class="techBody">
+          <div class="techRow"><span class="k">Raw Z</span><span class="v" id="techAzRaw">--</span></div>
+          <div class="techRow"><span class="k">Demo Z</span><span class="v" id="techAzDemo">--</span></div>
+          <div class="techRow"><span class="k">Vertical</span><span class="v" id="techZVert">--</span></div>
+          <div class="techRow"><span class="k">Smoothed</span><span class="v" id="techZSmooth">--</span></div>
+          <div class="techRow"><span class="k">ΔZ</span><span class="v" id="techD1">--</span></div>
+          <div class="techRow"><span class="k">Δ²Z</span><span class="v" id="techD2">--</span></div>
+          <div class="techRow"><span class="k">|Δ²Z|</span><span class="v" id="techSig">--</span></div>
+          <div class="techRow"><span class="k">Threshold</span><span class="v" id="techThr">--</span></div>
+          <div class="techRow"><span class="k">g_ref</span><span class="v" id="techGref">--</span></div>
+        </div>
+      </details>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+
+    <!-- hero -->
+    <div id="hero" class="hero normal">
+      <div class="heroL">
+        <div class="heroIcon" id="heroIcon">✓</div>
+        <div class="heroText">
+          <div class="label">Current Road Status</div>
+          <div class="title" id="heroTitle">Normal Road</div>
+          <div class="sub" id="heroSub">No impacts detected recently</div>
+        </div>
+      </div>
+      <div class="heroR">
+        <div>Last event</div>
+        <div class="when" id="heroLastEvent">never</div>
+      </div>
+    </div>
+
+    <!-- top row: chart + KPIs -->
+    <div class="topRow">
+      <div class="panel">
+        <div class="panelHead"><h2>Road Impact Trend</h2><div class="meta">Last 60 seconds</div></div>
+        <div class="panelBody"><div class="chartWrap"><canvas id="spikeChart"></canvas></div></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi accent">
+          <div class="kpiLabel">Total Potholes</div>
+          <div class="kpiValue" id="kpiTotal">0</div>
+          <div class="kpiSub">Since startup</div>
+        </div>
+        <div class="kpi">
+          <div class="kpiLabel">Peak Impact</div>
+          <div class="kpiValue" id="kpiPeak">0.00</div>
+          <div class="kpiSub" id="kpiPeakSub">No impacts yet</div>
+        </div>
+        <div class="kpi">
+          <div class="kpiLabel">Avg Severity</div>
+          <div class="kpiValue" id="kpiAvg" style="font-size:20px">—</div>
+          <div class="kpiSub" id="kpiAvgSub">No data</div>
+        </div>
+        <div class="kpi">
+          <div class="kpiLabel">Road Roughness</div>
+          <div class="kpiValue" id="kpiRough">0.0<span style="font-size:14px;color:var(--muted);font-weight:600"> / 10</span></div>
+          <div class="bar"><i id="kpiRoughBar" style="width:0%"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div class="panel mapPanel">
+      <div class="panelHead">
+        <h2>Pothole Map</h2>
+        <div class="meta"><span id="mapPinCount">0</span> markers · click to inspect</div>
+      </div>
+      <div class="mapWrap">
+        <div id="map"></div>
+        <div id="mapBadge" class="mapBadge unavailable">
+          <span class="gpsDot"></span><span id="mapBadgeText">GPS unavailable</span>
+        </div>
+        <div class="mapLegend">
+          <div style="font-weight:700;margin-bottom:3px">Severity</div>
+          <div class="li"><i style="background:#d97706"></i>Mild</div>
+          <div class="li"><i style="background:#ea580c"></i>Moderate</div>
+          <div class="li"><i style="background:#dc2626"></i>Severe</div>
+          <div class="li" style="margin-top:5px"><i style="background:#2563eb"></i>Your location</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- events -->
+    <div class="panel">
+      <div class="panelHead">
+        <h2>Detected Potholes</h2>
+        <div class="tableActions">
+          <button class="tableBtn" onclick="exportCsv()">Export CSV</button>
+          <button class="tableBtn danger" onclick="clearHistory()">Clear</button>
+        </div>
+      </div>
+      <div class="panelBody">
+        <div class="tableWrap">
+          <table class="evTable">
+            <thead><tr><th>#</th><th>Time</th><th>Impact</th><th>Severity</th><th>Location</th></tr></thead>
+            <tbody id="eventTable"><tr><td colspan="5" class="empty">No potholes detected yet. Pins will appear on the map as events occur.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+
+// =============================================================
+//                       API BASE (standalone)
+// =============================================================
+// When this file is opened directly (file://) the relative
+// fetch(API_BASE + "/data") path won't work. Override via URL hash:
+//   pucksafe_dashboard_standalone.html#api=http://localhost:8180
+// Default points at the Wokwi-forwarded ESP32 server.
+const API_BASE = (location.hash.match(/api=([^&]+)/) || [null,"http://localhost:8180"])[1];
+// =============================================================
+//                       STATE
+// =============================================================
+const MAX_POINTS=240;
+const LS_KEY="pucksafe_events_v1";
+const LS_SCATTER="pucksafe_scatter";
+
+const labels=[],spikeData=[],thresholdData=[],highlightData=[];
+let events=[];           // {no,time,ts,spike,severity,index,lat,lng,acc}
+let lastEventCount=0,liveFollow=true,timer=null,selectedRowEl=null,tableReady=false;
+let lastUpdateMs=0,startMs=Date.now(),lastEventWallClock=null;
+
+let map=null,meMarker=null,meCircle=null;
+let markersByNo={};          // event_no -> leaflet marker
+let currentPos=null;         // {lat,lng,acc}
+let gpsState="requesting";   // requesting | live | unavailable
+let scatterDemo=localStorage.getItem(LS_SCATTER)==="1";
+
+// =============================================================
+//                       HELPERS
+// =============================================================
+function push(a,v){a.push(v);if(a.length>MAX_POINTS)a.shift();}
+function fillHighlight(idx){highlightData.length=0;for(let i=0;i<labels.length;i++)highlightData.push(i===idx?spikeData[i]:null);}
+function clearHighlight(){highlightData.length=0;for(let i=0;i<labels.length;i++)highlightData.push(null);}
+function fmtUptime(ms){
+  const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor((s%3600)/60),x=s%60;
+  if(h>0)return h+"h "+m+"m";
+  if(m>0)return m+"m "+x+"s";
+  return x+"s";
+}
+function fmtAgo(ms){
+  if(ms<2000)return "just now";
+  const s=Math.floor(ms/1000);
+  if(s<60)return s+"s ago";
+  return Math.floor(s/60)+"m "+(s%60)+"s ago";
+}
+function severityColor(sev){
+  if(sev==="Severe")return "#dc2626";
+  if(sev==="Moderate")return "#ea580c";
+  if(sev==="Mild")return "#d97706";
+  return "#94a3b8";
+}
+
+// =============================================================
+//                       PERSISTENCE
+// =============================================================
+function loadHistory(){
+  try{
+    const raw=localStorage.getItem(LS_KEY);
+    if(!raw)return;
+    const arr=JSON.parse(raw);
+    if(!Array.isArray(arr))return;
+    events=arr;
+    // figure out lastEventCount so we don't double-count when ESP32 keeps incrementing
+    if(events.length){
+      lastEventCount=Math.max(...events.map(e=>e.no||0));
+      lastEventWallClock=events[events.length-1].ts||null;
+    }
+  }catch(e){console.warn("history load failed",e)}
+}
+function saveHistory(){
+  try{ localStorage.setItem(LS_KEY,JSON.stringify(events.slice(-500))); }catch(e){}
+}
+
+// =============================================================
+//                       MAP
+// =============================================================
+function initMap(){
+  // Default view: somewhere reasonable until GPS arrives. India centroid-ish.
+  map=L.map("map",{zoomControl:true,attributionControl:true}).setView([12.97,77.59],13);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
+    maxZoom:19,
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+  }).addTo(map);
+
+  // Replay any history events that have coords.
+  events.forEach(e=>{if(e.lat!=null&&e.lng!=null)placePinForEvent(e);});
+  updateMapPinCount();
+}
+
+function makePinIcon(severity,size){
+  const c=severityColor(severity);
+  size=size||16;
+  return L.divIcon({
+    className:"",
+    html:'<div class="psMarker" style="width:'+size+'px;height:'+size+'px;background:'+c+'"></div>',
+    iconSize:[size,size],
+    iconAnchor:[size/2,size/2]
+  });
+}
+
+function placePinForEvent(e){
+  if(!map||e.lat==null||e.lng==null)return;
+  const sizeMap={Mild:14,Moderate:16,Severe:20};
+  const m=L.marker([e.lat,e.lng],{icon:makePinIcon(e.severity,sizeMap[e.severity]||16)}).addTo(map);
+  m.bindPopup(
+    '<div class="psPopup">'+
+      '<b>Pothole #'+e.no+'</b>'+
+      '<div class="meta">'+e.time+'</div>'+
+      '<div class="meta">Impact <b>'+e.spike.toFixed(2)+'</b> · <span class="chip '+e.severity+'">'+e.severity+'</span></div>'+
+      (e.acc?'<div class="meta">GPS ±'+Math.round(e.acc)+'m</div>':'')+
+    '</div>'
+  );
+  m.on("click",()=>highlightRowForEvent(e.no));
+  markersByNo[e.no]=m;
+}
+
+function updateMapPinCount(){
+  document.getElementById("mapPinCount").innerText=Object.keys(markersByNo).length;
+}
+
+function panToEvent(e){
+  if(!map||e.lat==null||e.lng==null)return false;
+  map.setView([e.lat,e.lng],17,{animate:true});
+  const m=markersByNo[e.no];
+  if(m){
+    m.openPopup();
+    // re-trigger pulse animation
+    const el=m.getElement();
+    if(el){
+      const inner=el.querySelector(".psMarker");
+      if(inner){inner.classList.remove("pulse");void inner.offsetWidth;inner.classList.add("pulse");}
+    }
+  }
+  return true;
+}
+
+function recenterMap(){
+  if(currentPos&&map){map.setView([currentPos.lat,currentPos.lng],16,{animate:true});}
+  else alert("No GPS position yet. Allow location access and wait a moment.");
+}
+
+// scatter a point within ~300m of (lat,lng). degrees ~ meters/111111 at the equator.
+function scatterPoint(lat,lng){
+  const r=300/111111;
+  const u=Math.random(),v=Math.random();
+  const w=r*Math.sqrt(u),t=2*Math.PI*v;
+  // adjust longitude for latitude
+  const dLat=w*Math.cos(t);
+  const dLng=w*Math.sin(t)/Math.cos(lat*Math.PI/180);
+  return {lat:lat+dLat,lng:lng+dLng};
+}
+
+// =============================================================
+//                       GEOLOCATION
+// =============================================================
+function setGpsBadge(){
+  const badge=document.getElementById("mapBadge");
+  const text=document.getElementById("mapBadgeText");
+  const side=document.getElementById("sideGpsState");
+  const acc=document.getElementById("sideGpsAcc");
+  const pos=document.getElementById("sideGpsPos");
+
+  if(gpsState==="live"&&currentPos){
+    badge.className="mapBadge live";
+    text.innerText="GPS live · ±"+Math.round(currentPos.acc)+"m";
+    side.innerHTML='<span style="color:#22c55e;font-weight:700">● Live</span>';
+    acc.innerText="±"+Math.round(currentPos.acc)+"m";
+    pos.innerText=currentPos.lat.toFixed(4)+", "+currentPos.lng.toFixed(4);
+  } else if(gpsState==="requesting"){
+    badge.className="mapBadge"; text.innerText="GPS: requesting…";
+    side.innerText="Requesting…"; acc.innerText="--"; pos.innerText="--";
+  } else {
+    badge.className="mapBadge unavailable"; text.innerText="GPS unavailable";
+    side.innerHTML='<span style="color:#ef4444;font-weight:700">Unavailable</span>';
+    acc.innerText="--"; pos.innerText="--";
+  }
+}
+
+function startGeolocation(){
+  if(!("geolocation" in navigator)){gpsState="unavailable";setGpsBadge();return;}
+  navigator.geolocation.watchPosition(
+    p=>{
+      currentPos={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy||0};
+      gpsState="live";
+      setGpsBadge();
+      // self-marker
+      if(map){
+        if(!meMarker){
+          meMarker=L.circleMarker([currentPos.lat,currentPos.lng],
+            {radius:7,color:"#fff",weight:2,fillColor:"#2563eb",fillOpacity:1}).addTo(map);
+          meMarker.bindPopup("Your location");
+          meCircle=L.circle([currentPos.lat,currentPos.lng],
+            {radius:currentPos.acc,color:"#2563eb",weight:1,fillOpacity:.08}).addTo(map);
+          // first fix: center map
+          map.setView([currentPos.lat,currentPos.lng],15);
+        } else {
+          meMarker.setLatLng([currentPos.lat,currentPos.lng]);
+          meCircle.setLatLng([currentPos.lat,currentPos.lng]);
+          meCircle.setRadius(currentPos.acc);
+        }
+      }
+    },
+    err=>{
+      console.warn("geolocation error",err);
+      gpsState="unavailable";
+      setGpsBadge();
+    },
+    {enableHighAccuracy:true,maximumAge:2000,timeout:15000}
+  );
+}
+
+// =============================================================
+//                       CHART
+// =============================================================
+const chart=new Chart(document.getElementById("spikeChart"),{
+  type:"line",
+  data:{labels,datasets:[
+    {label:"Impact",data:spikeData,borderWidth:2,pointRadius:0,tension:.2,borderColor:"#2563eb",
+     backgroundColor:(c)=>{const a=c.chart.ctx.createLinearGradient(0,0,0,240);a.addColorStop(0,"rgba(37,99,235,.18)");a.addColorStop(1,"rgba(37,99,235,0)");return a;},
+     fill:true},
+    {label:"Threshold",data:thresholdData,borderWidth:1.3,pointRadius:0,borderDash:[6,5],tension:0,borderColor:"#dc2626"},
+    {label:"Selected",data:highlightData,showLine:false,pointRadius:7,pointBackgroundColor:"#f59e0b",pointBorderColor:"#92400e",pointBorderWidth:2}
+  ]},
+  options:{
+    responsive:true,maintainAspectRatio:false,animation:false,
+    interaction:{mode:"index",intersect:false},
+    plugins:{
+      legend:{labels:{boxWidth:18,boxHeight:2,font:{size:11}}},
+      tooltip:{backgroundColor:"#0f172a",titleFont:{size:11},bodyFont:{size:11}}
+    },
+    scales:{
+      x:{ticks:{maxRotation:0,autoSkip:true,maxTicksLimit:7,font:{size:10},color:"#64748b"},grid:{color:"#f1f5f9"}},
+      y:{suggestedMin:0,suggestedMax:6,ticks:{font:{size:10},color:"#64748b"},grid:{color:"#f1f5f9"}}
+    }
+  }
+});
+
+// =============================================================
+//                       UI UPDATERS
+// =============================================================
+function updateSidebar(d){
+  document.getElementById("sideDeviceId").innerText=d.device_id;
+  document.getElementById("sideBattery").innerText=d.battery;
+  document.getElementById("sideUptime").innerText=fmtUptime(Date.now()-startMs);
+  document.getElementById("sidePackets").innerText=d.packets_served.toLocaleString();
+
+  const calibEl=document.getElementById("sideCalibStatus");
+  if(d.calibration_status==="ready"){calibEl.innerHTML='<span style="color:#22c55e;font-weight:700">✓ Ready</span>';}
+  else if(d.calibration_status==="calibrating"||d.calibration_status==="booting"){calibEl.innerHTML='<span style="color:#f59e0b;font-weight:700">Calibrating…</span>';}
+  else{calibEl.innerHTML='<span style="color:#ef4444;font-weight:700">Needs recal</span>';}
+  document.getElementById("sideTilt").innerText=(d.tilt_angle_deg!==undefined?d.tilt_angle_deg.toFixed(1)+"°":"--");
+
+  document.getElementById("techAzRaw").innerText=d.az_raw.toFixed(3);
+  document.getElementById("techAzDemo").innerText=d.az_demo.toFixed(3);
+  document.getElementById("techZVert").innerText=(d.z_vertical!==undefined?d.z_vertical.toFixed(3):"--");
+  document.getElementById("techZSmooth").innerText=d.z_smooth.toFixed(3);
+  document.getElementById("techD1").innerText=d.first_diff.toFixed(3);
+  document.getElementById("techD2").innerText=d.second_diff.toFixed(3);
+  document.getElementById("techSig").innerText=d.detection_signal.toFixed(3);
+  document.getElementById("techThr").innerText=d.threshold.toFixed(2);
+  document.getElementById("techGref").innerText=(d.g_ref_x!==undefined?
+    d.g_ref_x.toFixed(2)+", "+d.g_ref_y.toFixed(2)+", "+d.g_ref_z.toFixed(2):"--");
+}
+
+function updateKpis(d){
+  document.getElementById("kpiTotal").innerText=d.event_count;
+  document.getElementById("kpiPeak").innerText=d.max_detection_signal.toFixed(2);
+  document.getElementById("kpiPeakSub").innerText=d.event_count>0?"Strongest impact so far":"No impacts yet";
+
+  if(events.length===0){
+    document.getElementById("kpiAvg").innerText="—";
+    document.getElementById("kpiAvgSub").innerText="No data";
+  } else {
+    const map={Normal:0,Mild:1,Moderate:2,Severe:3};
+    const inv=["Normal","Mild","Moderate","Severe"];
+    let sum=0;events.forEach(e=>sum+=(map[e.severity]||0));
+    const avg=Math.round(sum/events.length);
+    const label=inv[avg]||"Mild";
+    document.getElementById("kpiAvg").innerHTML='<span class="chip '+label+'">Mostly '+label+'</span>';
+    document.getElementById("kpiAvgSub").innerText="Across "+events.length+" event"+(events.length===1?"":"s");
+  }
+
+  const N=Math.min(spikeData.length,30);
+  let avgSig=0;
+  if(N>0){for(let i=spikeData.length-N;i<spikeData.length;i++)avgSig+=spikeData[i];avgSig/=N;}
+  let rough=Math.min(10,Math.max(0,(avgSig/2.0)*10));
+  rough=Math.sqrt(rough/10)*10;
+  document.getElementById("kpiRough").innerHTML=rough.toFixed(1)+'<span style="font-size:14px;color:var(--muted);font-weight:600"> / 10</span>';
+  document.getElementById("kpiRoughBar").style.width=(rough*10)+"%";
+}
+
+function updateHero(d,gotNewEvent){
+  const hero=document.getElementById("hero");
+  const icon=document.getElementById("heroIcon");
+  const title=document.getElementById("heroTitle");
+  const sub=document.getElementById("heroSub");
+  const last=document.getElementById("heroLastEvent");
+
+  if(d.pothole_detected){
+    hero.className="hero alert";
+    icon.innerText="!";
+    title.innerText=d.severity+" Impact Detected";
+    sub.innerText="Spike value "+d.detection_signal.toFixed(2);
+  } else {
+    hero.className="hero normal";
+    icon.innerText="✓";
+    title.innerText="Normal Road";
+    sub.innerText=d.event_count>0?"No impact in last sample":"No impacts detected yet";
+  }
+  if(gotNewEvent){hero.classList.remove("flash");void hero.offsetWidth;hero.classList.add("flash");}
+  last.innerText=lastEventWallClock?fmtAgo(Date.now()-lastEventWallClock):"never";
+}
+
+function updateConnection(){
+  const dot=document.getElementById("sideDot");
+  const state=document.getElementById("sideConnState");
+  const upd=document.getElementById("sideLastUpdate");
+  const age=Date.now()-lastUpdateMs;
+  if(lastUpdateMs===0){dot.className="dot stale";state.innerText="Connecting";upd.innerText="--";return;}
+  upd.innerText=fmtAgo(age);
+  if(age<1500){dot.className="dot live";state.innerText="Live";}
+  else if(age<5000){dot.className="dot stale";state.innerText="Slow";}
+  else{dot.className="dot dead";state.innerText="Offline";}
+}
+setInterval(updateConnection,500);
+
+// =============================================================
+//                       EVENTS
+// =============================================================
+function rebuildTable(){
+  const tbody=document.getElementById("eventTable");
+  if(events.length===0){
+    tbody.innerHTML='<tr><td colspan="5" class="empty">No potholes detected yet. Pins will appear on the map as events occur.</td></tr>';
+    tableReady=false;return;
+  }
+  tableReady=true;
+  tbody.innerHTML="";
+  // newest first
+  for(let i=events.length-1;i>=0;i--){
+    appendRow(events[i],/*prepend*/false);
+  }
+}
+
+function appendRow(rec,prepend){
+  const tbody=document.getElementById("eventTable");
+  const row=document.createElement("tr");
+  row.className="event";
+  row.dataset.no=rec.no;
+  const loc=(rec.lat!=null&&rec.lng!=null)
+    ? rec.lat.toFixed(4)+", "+rec.lng.toFixed(4)
+    : '<span style="color:var(--subtle)">no GPS</span>';
+  row.innerHTML='<td class="eventid">#'+rec.no+'</td>'+
+                '<td>'+rec.time+'</td>'+
+                '<td class="spikeCell">'+rec.spike.toFixed(3)+'</td>'+
+                '<td><span class="chip '+rec.severity+'">'+rec.severity+'</span></td>'+
+                '<td class="locCell">'+loc+'</td>';
+  row.onclick=()=>focusEvent(rec,row);
+  if(prepend)tbody.prepend(row); else tbody.appendChild(row);
+}
+
+function addEvent(d,t){
+  const tbody=document.getElementById("eventTable");
+  if(!tableReady){tbody.innerHTML="";tableReady=true;}
+
+  // attach a location: real GPS, or scatter, or none
+  let lat=null,lng=null,acc=null;
+  if(currentPos){
+    if(scatterDemo){
+      const s=scatterPoint(currentPos.lat,currentPos.lng);
+      lat=s.lat;lng=s.lng;acc=currentPos.acc;
+    } else {
+      lat=currentPos.lat;lng=currentPos.lng;acc=currentPos.acc;
+    }
+  }
+
+  const idx=labels.length-1;
+  const rec={no:d.event_count,time:t,ts:Date.now(),spike:d.detection_signal,
+             severity:d.severity,index:idx,lat,lng,acc};
+  events.push(rec);
+  saveHistory();
+  appendRow(rec,true);
+
+  if(lat!=null) {placePinForEvent(rec); updateMapPinCount();}
+  showToast(rec);
+}
+
+function focusEvent(rec,row){
+  liveFollow=false;
+  if(selectedRowEl)selectedRowEl.classList.remove("selected");
+  selectedRowEl=row;row.classList.add("selected");
+  fillHighlight(rec.index);chart.update();
+  panToEvent(rec);
+  if(timer)clearTimeout(timer);
+  timer=setTimeout(()=>{
+    liveFollow=true;clearHighlight();chart.update();
+    if(selectedRowEl)selectedRowEl.classList.remove("selected");
+    selectedRowEl=null;
+  },5500);
+}
+
+function highlightRowForEvent(no){
+  const rows=document.querySelectorAll("#eventTable tr.event");
+  rows.forEach(r=>{
+    if(parseInt(r.dataset.no)===no){
+      if(selectedRowEl)selectedRowEl.classList.remove("selected");
+      r.classList.add("selected");
+      selectedRowEl=r;
+      r.scrollIntoView({block:"nearest",behavior:"smooth"});
+    }
+  });
+}
+
+function showToast(rec){
+  const t=document.getElementById("toast");
+  document.getElementById("toastTitle").innerText="Pothole detected (#"+rec.no+")";
+  document.getElementById("toastSub").innerText="Impact "+rec.spike.toFixed(2)+" · "+rec.severity;
+  t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"),2800);
+}
+
+function clearHistory(){
+  if(events.length===0){alert("Nothing to clear.");return;}
+  if(!confirm("Clear local event history? Map pins and the event list will be wiped. (Device counters are not reset.)"))return;
+  events=[];saveHistory();
+  Object.values(markersByNo).forEach(m=>map&&map.removeLayer(m));
+  markersByNo={};updateMapPinCount();
+  rebuildTable();
+  clearHighlight();chart.update();
+  lastEventWallClock=null;
+}
+
+function exportCsv(){
+  if(events.length===0){alert("No events to export yet.");return;}
+  const rows=[["event_no","time","timestamp_ms","impact_value","severity","lat","lng","accuracy_m"]];
+  events.forEach(e=>rows.push([
+    e.no,e.time,e.ts||"",e.spike.toFixed(4),e.severity,
+    e.lat!=null?e.lat.toFixed(6):"",e.lng!=null?e.lng.toFixed(6):"",
+    e.acc!=null?Math.round(e.acc):""
+  ]));
+  const csv=rows.map(r=>r.join(",")).join("\n");
+  const blob=new Blob([csv],{type:"text/csv"});
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(blob);
+  a.download="pucksafe_events_"+new Date().toISOString().slice(0,19).replace(/[:T]/g,"-")+".csv";
+  document.body.appendChild(a);a.click();a.remove();
+}
+
+// =============================================================
+//                       DEMO SCATTER TOGGLE
+// =============================================================
+function toggleScatter(){
+  scatterDemo=!scatterDemo;
+  localStorage.setItem(LS_SCATTER,scatterDemo?"1":"0");
+  document.getElementById("scatterSwitch").classList.toggle("on",scatterDemo);
+}
+
+// =============================================================
+//                       CALIBRATION OVERLAY
+// =============================================================
+function setCalibOverlay(d){
+  const o1=document.getElementById("overlayCalib");
+  const o2=document.getElementById("overlayFail");
+  if(d.calibration_status==="calibrating"||d.calibration_status==="booting"){
+    o1.classList.add("show");o2.classList.remove("show");
+    const p=d.calibration_progress||0;
+    document.getElementById("progressInner").style.width=p+"%";
+    document.getElementById("progressLabel").innerText=p+"%";
+  } else if(d.calibration_status==="needs_recalibration"){
+    o1.classList.remove("show");o2.classList.add("show");
+  } else {
+    o1.classList.remove("show");o2.classList.remove("show");
+  }
+}
+
+async function recalibrate(){
+  try{ await fetch(API_BASE + "/recalibrate",{method:"POST"}); lastEventCount = 0; }catch(e){console.error(e);}
+}
+
+// =============================================================
+//                       MAIN POLL
+// =============================================================
+async function fetchData(){
+  try{
+    const r=await fetch(API_BASE + "/data");
+    const d=await r.json();
+    const t=new Date().toLocaleTimeString();
+    lastUpdateMs=Date.now();
+
+    push(labels,t);
+    push(spikeData,d.detection_signal);
+    push(thresholdData,d.threshold);
+    if(highlightData.length>0){highlightData.shift();highlightData.push(null);}else clearHighlight();
+    chart.update();
+
+    let gotNewEvent=false;
+    if (d.event_count < lastEventCount) {
+      lastEventCount = 0;
+    }
+    if (d.event_count > lastEventCount) {
+      lastEventCount = d.event_count;
+      lastEventWallClock = Date.now();
+      addEvent(d, t);
+      gotNewEvent = true;
+    }
+
+
+
+    setCalibOverlay(d);
+    updateSidebar(d);
+    updateKpis(d);
+    updateHero(d,gotNewEvent);
+  }catch(e){console.error(e);}
+}
+
+// =============================================================
+//                       BOOT
+// =============================================================
+loadHistory();
+document.getElementById("scatterSwitch").classList.toggle("on",scatterDemo);
+initMap();
+rebuildTable();
+setGpsBadge();
+startGeolocation();
+setInterval(fetchData,220);
+fetchData();
+</script>
+</body>
+</html>
